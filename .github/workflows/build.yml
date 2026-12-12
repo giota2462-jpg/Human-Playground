@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Human Playground
 
 on:
   push:
@@ -8,40 +8,48 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Unzip project
         run: |
-          unzip -q HumanPlayground.zip
-          ls -la HumanPlayground
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then echo "Δεν βρέθηκε .zip στη ρίζα του repo"; exit 1; fi
+          echo "Unzipping $ZIP"
+          mkdir -p "$RUNNER_TEMP/src"
+          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/src"
+          SETTINGS=$(find "$RUNNER_TEMP/src" -name settings.gradle -not -path '*/__MACOSX/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "Δεν βρέθηκε settings.gradle μέσα στο zip"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set app name to Human Playground
+        run: |
+          cat > "$PROJECT_DIR/app/src/main/res/values/strings.xml" <<'XML'
+          <resources>
+              <string name="app_name">Human Playground</string>
+          </resources>
+          XML
+          sed -i 's/rootProject.name = .*/rootProject.name = "HumanPlayground"/' "$PROJECT_DIR/settings.gradle"
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
       - name: Build debug APK
-        working-directory: HumanPlayground
-        run: |
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7 --distribution-type bin
-          fi
-          chmod +x ./gradlew
-          SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          echo "sdk.dir=$SDK_PATH" > local.properties
-          ./gradlew assembleDebug --no-daemon --stacktrace
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/Human-Playground.apk"
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: HumanPlayground-apk
-          path: HumanPlayground/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          name: Human-Playground
+          path: ${{ runner.temp }}/Human-Playground.apk
           
