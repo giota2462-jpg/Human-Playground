@@ -34,4 +34,3 @@ jobs:
         with:
           name: HumanPlayground-apk
           path: HumanPlayground/app/build/outputs/apk/debug/app-debug.apk
-          
