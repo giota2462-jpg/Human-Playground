@@ -8,29 +8,40 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Unzip project
         run: |
           unzip -q HumanPlayground.zip
-          ls HumanPlayground
+          ls -la HumanPlayground
 
-      - uses: actions/setup-java@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
       - name: Build debug APK
         working-directory: HumanPlayground
         run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle assembleDebug --no-daemon
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+          fi
+          chmod +x ./gradlew
+          SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=$SDK_PATH" > local.properties
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: HumanPlayground-apk
-          path: HumanPlayground/app/build/outputs/apk/debug/app-debug.apk
+          path: HumanPlayground/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
